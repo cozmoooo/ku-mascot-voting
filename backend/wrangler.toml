@@ -1,0 +1,11 @@
+name = "ku-mascot-voting"
+main = "worker.mjs"
+compatibility_date = "2026-12-09"
+
+[vars]
+SITE_ORIGIN = "https://cozmoooo.github.io"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ku-mascot-votes"
+database_id = "2c52612c-0057-4510-b40e-c680edab9251"

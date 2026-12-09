@@ -1,0 +1,21 @@
+import worker from './worker.mjs';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+const db=new DatabaseSync(':memory:');db.exec(readFileSync(new URL('./schema.sql',import.meta.url),'utf8'));
+const DB={prepare(sql){const q=db.prepare(sql);let args=[];return {bind(...a){args=a;return this},async run(){return {meta:{changes:Number(q.run(...args).changes)}}},async all(){return {results:q.all(...args)}}};}};
+const env={DB,SITE_ORIGIN:'https://example.github.io',EMAIL_PEPPER:'test-only-secret-0123456789-abcdef',RESET_CODE:'RESET-test-only-0123456789-abcdef'};
+async function call(email,choice,origin=env.SITE_ORIGIN){let r=await worker.fetch(new Request('https://example.workers.dev/api/vote',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({email,choice})}),env);return [r.status,await r.json()]}
+assert.equal((await call(' Test@Example.com ','wahaj'))[0],200);
+assert.equal((await call('test@example.com','madar'))[0],409);
+assert.equal((await call('second@example.com','madar'))[0],200);
+assert.equal((await call('RESET-wrong',null))[0],400);
+assert.equal((await call('bad', 'noor'))[0],400);
+assert.equal((await call('third@example.com','bad'))[0],400);
+assert.equal((await call('third@example.com','barq','https://wrong.example'))[0],403);
+assert.equal(db.prepare('SELECT COUNT(*) AS n FROM votes').get().n,2);
+assert.equal(db.prepare('SELECT email_hash FROM votes LIMIT 1').get().email_hash.length,64);
+const [status,data]=await call(env.RESET_CODE,null);assert.equal(status,200);assert.equal(data.reset,true);assert.equal(Object.values(data.counts).reduce((a,b)=>a+b,0),0);
+assert.equal((await call('test@example.com','noor'))[0],200);
+let r=await worker.fetch(new Request('https://example.workers.dev/api/votes',{headers:{Origin:env.SITE_ORIGIN}}),env);assert.equal((await r.json()).counts.noor,1);
+console.log('PASS: case/space normalization, duplicate email, independent votes, invalid choice, incorrect reset, CORS, hashed storage, reset, revote, tally');
